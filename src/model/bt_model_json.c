@@ -121,12 +121,19 @@ static bt_err bind_track(const bt_json *jt, bt_track *t) {
     if (t->file[0] && t->file[1] == ':')         return BT_ERR_SCHEMA;
     if (strstr(t->file, "..") != NULL)           return BT_ERR_SCHEMA;
 
-    t->gain_db   = bt_json_number(bt_json_get(jt, "gain_db"), 0.0);
-    t->offset_ms = (int32_t)bt_json_number(bt_json_get(jt, "offset_ms"), 0.0);
-    t->muted     = bt_json_bool(bt_json_get(jt, "muted"), false);
+    t->gain_db = bt_json_number(bt_json_get(jt, "gain_db"), 0.0);
+    t->muted   = bt_json_bool(bt_json_get(jt, "muted"), false);
+    if (t->gain_db < -96.0 || t->gain_db > 12.0) return BT_ERR_SCHEMA;
 
-    if (t->gain_db < -96.0 || t->gain_db > 12.0)     return BT_ERR_SCHEMA;
-    if (t->offset_ms < -60000 || t->offset_ms > 60000) return BT_ERR_SCHEMA;
+    /* Checked as a double and only then narrowed. Converting a number too
+     * big for an int32_t to one is undefined behaviour, so testing after the
+     * cast would let a hand-edited file wrap an absurd offset into a
+     * plausible one instead of being refused. Written so that a NaN fails
+     * too, which `< lo || > hi` would not. */
+    const double off = bt_json_number(bt_json_get(jt, "offset_ms"), 0.0);
+    if (!(off >= -(double)BT_MAX_OFFSET_MS && off <= (double)BT_MAX_OFFSET_MS))
+        return BT_ERR_SCHEMA;
+    t->offset_ms = (int32_t)off;
     return BT_OK;
 }
 

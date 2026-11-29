@@ -117,6 +117,51 @@ static void test_rejects(void) {
            "tempo map not starting at beat 0");
 }
 
+/* A stem that carries one sound placed deep inside a song - the gag in the
+ * middle eight, the sample that happens once, three minutes in - has an
+ * offset measured in minutes, not in the handful of milliseconds a bounce
+ * error costs. The bound used to be a minute either way, so a set list with
+ * one of those in it was refused outright at load. */
+static void test_a_stem_placed_minutes_into_a_song(void) {
+    char buf[512];
+    const int32_t real[] = { 156000, 160000, 185000, -185000,
+                             BT_MAX_OFFSET_MS, -BT_MAX_OFFSET_MS };
+    for (size_t i = 0; i < sizeof(real) / sizeof(real[0]); i++) {
+        snprintf(buf, sizeof(buf),
+                 "{\"version\":1,\"songs\":[{\"tempo\":{\"bpm\":100},"
+                 "\"tracks\":[{\"type\":\"audio\",\"bus\":\"foh\","
+                 "\"file\":\"1985/stop.mp3\",\"offset_ms\":%d}]}]}",
+                 (int)real[i]);
+        bt_setlist *sl = NULL;
+        BT_CHECK_EQI(load(buf, &sl), BT_OK);
+        if (sl) {
+            BT_CHECK_EQI(sl->song[0].track[0].offset_ms, real[i]);
+            bt_setlist_free(sl);
+        }
+    }
+
+    /* Past the bound is still refused: it is a guard against a number that
+     * is wrong - a seconds/milliseconds mix-up, a stray digit - and not an
+     * opinion about what a song may contain.
+     *
+     * The 1e12 pair is also why the range is checked before the narrowing
+     * rather than after it: converting a double that large to an int32_t is
+     * undefined behaviour. Checking afterwards happens to reject them on the
+     * machines anyone here runs, because the conversion saturates - so what
+     * catches that version is not an assertion here but UBSan, which the
+     * sanitizer build now treats as fatal. */
+    const double absurd[] = { (double)BT_MAX_OFFSET_MS + 1.0,
+                              -((double)BT_MAX_OFFSET_MS + 1.0),
+                              1e12, -1e12 };
+    for (size_t i = 0; i < sizeof(absurd) / sizeof(absurd[0]); i++) {
+        snprintf(buf, sizeof(buf),
+                 "{\"version\":1,\"songs\":[{\"tempo\":{\"bpm\":100},"
+                 "\"tracks\":[{\"type\":\"audio\",\"bus\":\"foh\","
+                 "\"file\":\"a.wav\",\"offset_ms\":%.0f}]}]}", absurd[i]);
+        reject(buf, "offset past the bound");
+    }
+}
+
 static void test_path_containment(void) {
     /* A set list folder is meant to be a self-contained unit you copy to the
      * backup laptop - and one day, a file someone else hands you. */
@@ -448,6 +493,7 @@ int main(void) {
     BT_RUN(test_defaults);
     BT_RUN(test_tempo_map_binding);
     BT_RUN(test_rejects);
+    BT_RUN(test_a_stem_placed_minutes_into_a_song);
     BT_RUN(test_path_containment);
     BT_RUN(test_device_cfg);
     BT_RUN(test_cues_round_trip);

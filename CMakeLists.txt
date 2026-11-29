@@ -42,8 +42,9 @@ else()
 endif()
 
 if(BT_SANITIZE AND NOT MSVC)
-  add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -g)
-  add_link_options(-fsanitize=address,undefined)
+  add_compile_options(-fsanitize=address,undefined,float-cast-overflow
+                      -fno-omit-frame-pointer -g)
+  add_link_options(-fsanitize=address,undefined,float-cast-overflow)
 endif()
 
 # TSan is the only tool that reliably sees the audio thread racing the UI
@@ -157,6 +158,17 @@ if(BT_BUILD_TESTS)
     target_link_options(test_allocfail PRIVATE
       -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=free)
     add_test(NAME test_allocfail COMMAND test_allocfail)
+  endif()
+
+  # UBSan prints and carries on. A test could report "runtime error: ..." on
+  # every run and still be recorded as passing, which means the diagnostic
+  # went somewhere nobody was looking - the same way the Actions page did.
+  # Make it fatal: undefined behaviour should fail a run exactly as a wrong
+  # answer does.
+  if(BT_SANITIZE)
+    get_property(bt_all_tests DIRECTORY PROPERTY TESTS)
+    set_tests_properties(${bt_all_tests} PROPERTIES ENVIRONMENT
+      "UBSAN_OPTIONS=halt_on_error=1:abort_on_error=1:print_stacktrace=1")
   endif()
 endif()
 

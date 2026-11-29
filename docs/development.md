@@ -181,7 +181,12 @@ actually holds.
 - `downbeat_ms` - where beat 1 actually lands. Downloaded stems routinely open
   with silence or a pickup; this is what makes the click line up with the
   music instead of with the file.
-- `offset_ms` - per-stem nudge, positive or negative.
+- `offset_ms` - per-stem nudge, positive or negative. "Nudge" is the usual
+  job - a stem bounced a frame late - but it is also how a one-off sound is
+  placed deep inside a song, so the bound is an hour either way rather than
+  anything musical: it exists to catch a seconds/milliseconds mix-up, not to
+  have an opinion. A stem the offset pushes out of earshot is reported by
+  `btcheck`, which is the right place to notice it.
 - `on_end` - `stop` waits for a human (the singer is talking); `next` runs
   straight into the following song. The seam is one render block wide -
   measured at 5.4 ms at a 512-frame block - so it is gapless to an audience but

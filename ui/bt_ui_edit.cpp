@@ -164,6 +164,19 @@ bool pick_audio_file(const char *start_dir, char *out, size_t cap) {
     return true;
 }
 
+/* Every path that writes a stem's offset goes through here.
+ *
+ * The loader refuses an offset outside BT_MAX_OFFSET_MS, so an editor that
+ * can write one past it can write a set list that will not open again -
+ * which is a bug you discover at the worst possible moment. Held as a double
+ * on the way in because dragging accumulates one, and because the arithmetic
+ * that produced it may already have overflowed an int. */
+int32_t clamp_offset_ms(double ms) {
+    if (!(ms > -(double)BT_MAX_OFFSET_MS)) return -BT_MAX_OFFSET_MS;
+    if (!(ms <  (double)BT_MAX_OFFSET_MS)) return  BT_MAX_OFFSET_MS;
+    return (int32_t)llround(ms);
+}
+
 void set_status(bt_ui_edit &ed, const char *fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -570,15 +583,21 @@ void draw_tracks(bt_ui_edit &ed, bt_song &s) {
         } else {
             /* Steppers rather than a slider: alignment is a millisecond job,
              * and a slider cannot be nudged by one. */
-            if (ImGui::SmallButton("<<")) { tr.offset_ms -= 10; ed.dirty = true; }
+            const double o = (double)tr.offset_ms;
+            double step = 0.0;
+            if (ImGui::SmallButton("<<")) step = -10.0;
             ImGui::SameLine(0, 4);
-            if (ImGui::SmallButton("<"))  { tr.offset_ms -= 1;  ed.dirty = true; }
+            if (ImGui::SmallButton("<"))  step =  -1.0;
             ImGui::SameLine(0, 6);
             ImGui::Text("%+d ms", tr.offset_ms);
             ImGui::SameLine(0, 6);
-            if (ImGui::SmallButton(">"))  { tr.offset_ms += 1;  ed.dirty = true; }
+            if (ImGui::SmallButton(">"))  step =   1.0;
             ImGui::SameLine(0, 4);
-            if (ImGui::SmallButton(">>")) { tr.offset_ms += 10; ed.dirty = true; }
+            if (ImGui::SmallButton(">>")) step =  10.0;
+            if (step != 0.0) {
+                tr.offset_ms = clamp_offset_ms(o + step);
+                ed.dirty = true;
+            }
         }
 
         ImGui::TableNextColumn();
@@ -1255,7 +1274,8 @@ void draw_align_screen(bt_ui_edit &ed) {
     ImGui::SetNextItemWidth(130);
     int off = t.offset_ms;
     if (ImGui::InputInt("nudge (ms)", &off, 1, 10)) {
-        if (off > -600000 && off < 600000) { t.offset_ms = off; ed.dirty = true; }
+        t.offset_ms = clamp_offset_ms((double)off);
+        ed.dirty = true;
     }
     /* Moves the whole grid, where nudge moves one stem. Both land a stem on
      * the beat; which you want depends on whether the stems agree with each
@@ -1284,7 +1304,7 @@ void draw_align_screen(bt_ui_edit &ed) {
             const int64_t beats_in = (int64_t)s.count_in_bars * sig_num_of(s);
             const bt_frame ci = bt_tempo_beat_frame(&s.tempo, -beats_in, sr);
             const bt_frame first = ed.first_sound > 0 ? ed.first_sound : 0;
-            t.offset_ms = (int32_t)llround((double)(ci - first) * 1000.0 / sr);
+            t.offset_ms = clamp_offset_ms((double)(ci - first) * 1000.0 / sr);
             ed.dirty = true;
             set_status(ed, "%s now starts with the count-in", t.name);
         }
@@ -1426,7 +1446,7 @@ void draw_align_screen(bt_ui_edit &ed) {
         const double ms_per_px = (ed.view_len * 1000.0) / size.x;
         const double d = ImGui::GetIO().MouseDelta.x * ms_per_px;
         if (d != 0.0) {
-            t.offset_ms = (int32_t)llround(t.offset_ms + d);
+            t.offset_ms = clamp_offset_ms((double)t.offset_ms + d);
             ed.dirty = true;
         }
     }
