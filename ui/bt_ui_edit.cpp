@@ -906,8 +906,16 @@ void draw_song_screen(bt_ui_edit &ed) {
                              ? ed.dev->sample_rate : 48000;
             if (bt_song_fade_frames(&s, sr) > 0) {
                 ImGui::SameLine();
-                ImGui::TextColored(COL_AMBER,
-                                   "ends before the stems do - it fades out");
+                /* A song too short for the lead-out fades onto its last bar
+                 * instead, and saying otherwise would send someone looking
+                 * for two silent bars that are not there. */
+                if (s.length_bars > BT_FADE_LEAD_BARS)
+                    ImGui::TextColored(COL_AMBER,
+                        "ends before the stems do - they fade out %d bars early",
+                        BT_FADE_LEAD_BARS);
+                else
+                    ImGui::TextColored(COL_AMBER,
+                        "ends before the stems do - it fades out");
             }
         } else if (click_only) {
             ImGui::TextColored(COL_WARN,

@@ -86,7 +86,8 @@ typedef struct {
     bt_tempo_map tempo;
     bt_frame     end_frame;
     bt_frame     count_in_frame;
-    bt_frame     fade_frames;      /* 0 = none; ramp ends at end_frame */
+    bt_frame     fade_frames;      /* 0 = none                             */
+    bt_frame     fade_end_frame;   /* where the ramp reaches silence       */
 } bt_slot;
 
 struct bt_engine {
@@ -274,6 +275,7 @@ bt_err bt_engine_set_song(bt_engine *e, const bt_song *song, const bt_device_cfg
 
     sl->end_frame   = bt_song_length(song, e->cfg.sample_rate);
     sl->fade_frames = bt_song_fade_frames(song, e->cfg.sample_rate);
+    sl->fade_end_frame = bt_song_fade_end(song, e->cfg.sample_rate);
 
     int64_t beats_in = (int64_t)song->count_in_bars * (int64_t)song->tempo.sig_num;
     sl->count_in_frame = bt_tempo_beat_frame(&sl->tempo, -beats_in, e->cfg.sample_rate);
@@ -341,17 +343,19 @@ static void mix_into_ramp(float *dst, const float *src, int32_t n,
 }
 
 /* Gain of the end-of-song fade at a given playhead position. 1.0 everywhere
- * except the last `fade` frames before `end`, where it ramps to silence. */
-static float fade_gain(bt_frame ph, bt_frame end, bt_frame fade) {
+ * except the last `fade` frames before `done`, where it ramps to silence -
+ * and 0 from there on, which is the part that matters: `done` is a couple of
+ * bars short of the end, and the stems stay out for the rest. */
+static float fade_gain(bt_frame ph, bt_frame done, bt_frame fade) {
     if (fade <= 0) return 1.0f;
-    const bt_frame from = end - fade;
+    const bt_frame from = done - fade;
     if (ph <= from) return 1.0f;
-    if (ph >= end)  return 0.0f;
+    if (ph >= done) return 0.0f;
     return 1.0f - (float)(ph - from) / (float)fade;
 }
 
 static void render_audio(const bt_rtrack *r, float *const *out,
-                         bt_frame ph, int32_t n, bt_frame end, bt_frame fade) {
+                         bt_frame ph, int32_t n, bt_frame done, bt_frame fade) {
     /* Source index that lines up with out[0]. A positive track offset delays
      * the stem, so it subtracts here. */
     bt_frame s0 = ph - r->offset;
@@ -370,8 +374,9 @@ static void render_audio(const bt_rtrack *r, float *const *out,
     /* The fade, if the song is being cut short. Computed once per block at
      * each end and interpolated between - the ramp is linear over a second,
      * so a block's worth of it is a straight line too. */
-    const float f0 = fade_gain(ph + lo, end, fade);
-    const float f1 = fade_gain(ph + lo + len, end, fade);
+    const float f0 = fade_gain(ph + lo, done, fade);
+    const float f1 = fade_gain(ph + lo + len, done, fade);
+    if (f0 == 0.0f && f1 == 0.0f) return;     /* faded out, bars ago */
     const bool  ramping = (f0 != 1.0f || f1 != 1.0f);
 
     if (r->nch >= r->channels) {
@@ -455,7 +460,7 @@ void bt_engine_render(bt_engine *e, float *const *out, int32_t nframes) {
             if (!r->active || r->gain == 0.0f) continue;
             if (r->is_click) render_click(e, sl, r, out, ph, nframes);
             else             render_audio(r, out, ph, nframes,
-                                          sl->end_frame, sl->fade_frames);
+                                          sl->fade_end_frame, sl->fade_frames);
         }
 
         const bt_frame next = ph + nframes;

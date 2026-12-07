@@ -317,15 +317,61 @@ static void test_fade_only_when_the_song_is_cut_short(void) {
     s.length_bars = 10;                          /* 20 seconds */
     BT_CHECK_EQI(bt_song_fade_frames(&s, 48000), 0);
 
-    /* Declared shorter: the stem is still sounding there, so it fades. */
+    /* Declared shorter: the stem is still sounding there, so it fades. Two
+     * bars is too short to move the fade earlier, so it ends at the ending. */
     s.length_bars = 2;                           /* 4 seconds */
     BT_CHECK_EQI(bt_song_fade_frames(&s, 48000), 48000);
+    BT_CHECK_EQI(bt_song_fade_end(&s, 48000), 48000 * 4);
 
     /* And the fade never swallows the bar you chose to end on. */
     s.length_bars = 1;                           /* 2 seconds */
     BT_CHECK_EQI(bt_song_fade_frames(&s, 48000), 48000 * 2 / 4);
+    BT_CHECK_EQI(bt_song_fade_end(&s, 48000), 48000 * 2);
 }
 
+/* Ending a song early is for playing the end of it yourself, so the stems are
+ * gone a couple of bars before the bar you end on rather than fading onto it.
+ * A stem tailing off under the outro riff is the thing being asked for here. */
+static void test_the_fade_finishes_before_the_ending_bar(void) {
+    bt_song s;
+    memset(&s, 0, sizeof(s));
+    s.tempo.seg[0].bpm = 120.0;                 /* 4/4 at 120: a bar is 2s */
+    s.tempo.nseg    = 1;
+    s.tempo.sig_num = 4;
+    s.tempo.sig_den = 4;
+
+    static float l[48000 * 30];
+    static float *pcm[1] = { l };
+    s.track[0].type     = BT_TRACK_AUDIO;
+    s.track[0].pcm      = pcm;
+    s.track[0].channels = 1;
+    s.track[0].frames   = 48000 * 30;           /* thirty seconds of stem */
+    s.ntracks = 1;
+
+    s.length_bars = 12;                         /* ends at 24s, cutting it */
+    const bt_frame end  = bt_song_length(&s, 48000);
+    const bt_frame done = bt_song_fade_end(&s, 48000);
+
+    /* Two whole bars of band-only between the fade and the ending. */
+    BT_CHECK_EQI(end, 48000 * 24);
+    BT_CHECK_EQI(done, 48000 * 20);
+    BT_CHECK_EQI(end - done, 48000 * 2 * BT_FADE_LEAD_BARS);
+
+    /* Still a second of ramp, and it still lies inside the song. */
+    const bt_frame fade = bt_song_fade_frames(&s, 48000);
+    BT_CHECK_EQI(fade, 48000);
+    BT_CHECK(done - fade > 0);
+
+    /* The tempo map decides where a bar is, not 60/bpm from the first beat.
+     * A song that speeds up has shorter bars at the end, and a lead measured
+     * at the opening tempo would reach silence in the wrong bar. */
+    s.tempo.nseg            = 2;
+    s.tempo.seg[1].start_beat = 40;             /* bar 11 of 12 */
+    s.tempo.seg[1].bpm        = 180.0;
+    BT_CHECK_EQI(bt_song_fade_end(&s, 48000), 48000 * 20);
+    BT_CHECK_EQI(bt_song_length(&s, 48000) - bt_song_fade_end(&s, 48000),
+                 48000 * 4 * 60 / 180 * BT_FADE_LEAD_BARS);
+}
 
 /* Reordering tracks must carry everything about a track with it - including
  * the loader's pcm pointer, which is the one that would be silently wrong:
@@ -485,6 +531,7 @@ static void test_rejects_impossible_cues(void) {
 int main(void) {
     BT_RUN(test_format_number_is_the_truth);
     BT_RUN(test_fade_only_when_the_song_is_cut_short);
+    BT_RUN(test_the_fade_finishes_before_the_ending_bar);
     BT_RUN(test_move_track_carries_everything);
     BT_RUN(test_move_track_rejects_nonsense);
     BT_RUN(test_click_only_song_has_a_length);

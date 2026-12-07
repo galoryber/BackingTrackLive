@@ -240,11 +240,31 @@ bt_frame bt_song_length(const bt_song *song, int32_t sample_rate);
  *
  * Moves the loader's pcm pointers with their tracks, which is the part worth
  * getting right. */
-/* How long the song should fade for at its end, in frames, or 0 for no fade.
+/* Bars before a declared ending that the stems are already silent for.
+ *
+ * Ending a song early is almost always so the band can play the last bars
+ * themselves - the outro riff, the big finish, the bit the record does not
+ * have. A fade that lands on the ending bar is still audible through all of
+ * it, and quietly loudest at the moment the band is quietest, so the fade
+ * finishes this many bars before instead. Two, because one bar of stems
+ * tailing off under a riff is one bar too many to be deliberate, and anything
+ * longer starts throwing away backing the song was bought for. */
+#define BT_FADE_LEAD_BARS 2
+
+/* How long the song should fade for at its end, in frames, or 0 for no fade,
+ * and the frame that fade finishes on.
  *
  * Non-zero only when a declared length cuts the stems short: ending a song at
  * bar 114 means the audio is still playing there, and stopping a stem
- * mid-note is a click. A song that ends where its stems end needs nothing. */
+ * mid-note is a click. A song that ends where its stems end needs nothing.
+ *
+ * The ramp runs over the `fade_frames` before `bt_song_fade_end()`, which is
+ * BT_FADE_LEAD_BARS before the declared ending - or the ending itself for a
+ * song too short to have that much room. The click is not faded: the band
+ * still needs counting to the bar they stop on. */
+bt_frame bt_song_fade_frames(const bt_song *song, int32_t sample_rate);
+bt_frame bt_song_fade_end(const bt_song *song, int32_t sample_rate);
+
 /* The shortest text that parses back to exactly this double, into `out`.
  *
  * This is how numbers are written to a set list, and it is the only honest way
@@ -253,8 +273,6 @@ bt_frame bt_song_length(const bt_song *song, int32_t sample_rate);
  * the set list, the playing screen - do their own thing; the editor should
  * show what the file says. */
 void bt_format_number(double v, char *out, size_t cap);
-
-bt_frame bt_song_fade_frames(const bt_song *song, int32_t sample_rate);
 
 /* ---------------------------------------------------------------------------
  * Lighting cues

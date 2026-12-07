@@ -90,8 +90,8 @@ bool bt_tempo_is_downbeat(const bt_tempo_map *tm, int64_t beat) {
 
 /* ------------------------------------------------------------------- song */
 
-bt_frame bt_song_length(const bt_song *song, int32_t sample_rate) {
-    if (!song) return 0;
+/* Where the last stem stops sounding, with no declared length considered. */
+static bt_frame stems_end(const bt_song *song, int32_t sample_rate) {
     bt_frame end = 0;
     for (int32_t i = 0; i < song->ntracks; i++) {
         const bt_track *t = &song->track[i];
@@ -99,6 +99,17 @@ bt_frame bt_song_length(const bt_song *song, int32_t sample_rate) {
         bt_frame e = ms_to_frames((double)t->offset_ms, sample_rate) + t->frames;
         if (e > end) end = e;
     }
+    return end;
+}
+
+/* The downbeat `bars` bars into the song, by the tempo map. */
+static bt_frame bar_frame(const bt_song *song, int32_t bars, int32_t sample_rate) {
+    const int64_t beats = (int64_t)bars * (int64_t)song->tempo.sig_num;
+    return bt_tempo_beat_frame(&song->tempo, beats, sample_rate);
+}
+
+bt_frame bt_song_length(const bt_song *song, int32_t sample_rate) {
+    if (!song) return 0;
 
     /* A declared length decides the song, in both directions. Longer than the
      * stems, the click runs past them - an outro the backing track does not
@@ -107,11 +118,8 @@ bt_frame bt_song_length(const bt_song *song, int32_t sample_rate) {
      * the alternative is editing the audio file.
      *
      * Cutting a stem off mid-note is what bt_song_fade_frames exists for. */
-    if (song->length_bars > 0) {
-        int64_t beats = (int64_t)song->length_bars * (int64_t)song->tempo.sig_num;
-        return bt_tempo_beat_frame(&song->tempo, beats, sample_rate);
-    }
-    return end;
+    if (song->length_bars > 0) return bar_frame(song, song->length_bars, sample_rate);
+    return stems_end(song, sample_rate);
 }
 
 void bt_format_number(double v, char *out, size_t cap) {
@@ -134,28 +142,33 @@ void bt_format_number(double v, char *out, size_t cap) {
     }
 }
 
-bt_frame bt_song_fade_frames(const bt_song *song, int32_t sample_rate) {
+bt_frame bt_song_fade_end(const bt_song *song, int32_t sample_rate) {
     if (!song || song->length_bars <= 0 || sample_rate <= 0) return 0;
 
     /* Only when the declared length actually cuts something off. A song that
      * ends where its stems end needs no fade, and adding one would quietly
      * alter audio that was already finished. */
-    bt_frame natural = 0;
-    for (int32_t i = 0; i < song->ntracks; i++) {
-        const bt_track *t = &song->track[i];
-        if (t->type != BT_TRACK_AUDIO || !t->pcm) continue;
-        bt_frame e = ms_to_frames((double)t->offset_ms, sample_rate) + t->frames;
-        if (e > natural) natural = e;
-    }
-
     const bt_frame end = bt_song_length(song, sample_rate);
-    if (natural <= end) return 0;
+    if (stems_end(song, sample_rate) <= end) return 0;
+
+    /* Done with a couple of bars to spare, so the stems are out of the way
+     * before the band plays whatever the early ending was for. A song with no
+     * room for that keeps its fade at the end: silent two bars before bar 1
+     * is not a fade, it is a missing stem. */
+    if (song->length_bars > BT_FADE_LEAD_BARS)
+        return bar_frame(song, song->length_bars - BT_FADE_LEAD_BARS, sample_rate);
+    return end;
+}
+
+bt_frame bt_song_fade_frames(const bt_song *song, int32_t sample_rate) {
+    const bt_frame at = bt_song_fade_end(song, sample_rate);
+    if (at <= 0) return 0;
 
     /* A second, or a quarter of the song if it is shorter than four seconds -
      * long enough not to sound like a cut, short enough not to swallow the
-     * bar you chose to end on. */
+     * bars before the one you chose to end on. */
     bt_frame fade = (bt_frame)sample_rate;
-    if (fade > end / 4) fade = end / 4;
+    if (fade > at / 4) fade = at / 4;
     return fade > 0 ? fade : 0;
 }
 

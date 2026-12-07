@@ -505,15 +505,21 @@ static void test_a_stem_can_sound_during_the_count_in(void) {
 
 /* A song cut short by a declared length fades rather than stopping mid-note.
  * A hard cut on a sustaining stem is a click, which on a segue lands in the
- * gap between two songs where everyone can hear it. */
+ * gap between two songs where everyone can hear it.
+ *
+ * And the fade is finished BT_FADE_LEAD_BARS before the bar the song ends on,
+ * not at it: ending early means the band plays those bars, and a stem still
+ * tailing off underneath them is exactly what was being avoided. The click is
+ * not faded - it has to count them to the bar they stop on. */
 static void test_a_truncated_song_fades(void) {
-    /* 120 BPM, 4/4: a bar is 2 seconds. Four bars of a ten second stem. */
+    /* 120 BPM, 4/4: a bar is 2 seconds. Six bars of a fourteen second stem. */
     bt_song s = mk_song(120.0, 4, 0);
-    s.track[0] = mk_impulse("foh", 1, SR * 10, -1, 0);   /* no impulse */
-    s.ntracks = 1;
+    s.track[0] = mk_impulse("foh", 1, SR * 14, -1, 0);   /* no impulse */
     /* A constant stem, so any shaping is the engine's and nothing else's. */
     for (bt_frame i = 0; i < s.track[0].frames; i++) s.track[0].pcm[0][i] = 1.0f;
-    s.length_bars = 4;                                   /* 8 seconds */
+    s.track[1] = mk_click("inear");
+    s.ntracks = 2;
+    s.length_bars = 6;                                   /* 12 seconds */
 
     bt_device_cfg d = mk_dev();
     bt_engine *e = mk_engine(6, 512);
@@ -521,16 +527,34 @@ static void test_a_truncated_song_fades(void) {
     bt_engine_play(e);
 
     outbuf o;
-    out_alloc(&o, 6, SR * 9);
+    out_alloc(&o, 6, SR * 13);
     render_all(e, &o, 512);
 
-    const bt_frame end = (bt_frame)SR * 8;
+    const bt_frame end  = (bt_frame)SR * 12;
+    const bt_frame done = end - (bt_frame)SR * 2 * BT_FADE_LEAD_BARS;  /* 8s */
+
     /* Full level well before the fade starts... */
-    BT_CHECK_NEAR(o.buf[0][SR * 5], 1.0f, 0.01);
+    BT_CHECK_NEAR(o.buf[0][SR * 6], 1.0f, 0.01);
     /* ...half way through the one second fade... */
-    BT_CHECK_NEAR(o.buf[0][end - SR / 2], 0.5f, 0.02);
-    /* ...and silent at the end. */
-    BT_CHECK_NEAR(o.buf[0][end - 1], 0.0f, 0.02);
+    BT_CHECK_NEAR(o.buf[0][done - SR / 2], 0.5f, 0.02);
+    /* ...and silent two bars before the end, not on it. */
+    BT_CHECK_NEAR(o.buf[0][done - 1], 0.0f, 0.02);
+
+    /* Nothing at all from the stems over those two bars: this is the bar the
+     * band plays and the one after it. */
+    for (bt_frame i = done; i < end; i++) {
+        bt_checks++;
+        if (o.buf[0][i] != 0.0f) {
+            bt_fails++;
+            fprintf(stderr, "  FAIL stem sounds %lld frames into the lead-out\n",
+                    (long long)(i - done));
+            break;
+        }
+    }
+
+    /* The click still counts those bars, on its own bus. */
+    check_click_at(o.buf[2], o.frames, (bt_frame)SR * 8);
+    check_click_at(o.buf[2], o.frames, (bt_frame)SR * 11);
 
     /* Smooth, not merely decreasing. A gain stepped once per block is also
      * monotonic, and is a click every 512 samples - which is the thing the
@@ -538,7 +562,7 @@ static void test_a_truncated_song_fades(void) {
      * about 1/48000; a per-block step would fall by 512 times that at each
      * boundary and not at all between. */
     float worst = 0.0f;
-    for (bt_frame i = end - SR + 1; i < end; i++) {
+    for (bt_frame i = done - SR + 1; i < done; i++) {
         BT_CHECK(o.buf[0][i] <= o.buf[0][i - 1] + 1e-4f);
         const float drop = o.buf[0][i - 1] - o.buf[0][i];
         if (drop > worst) worst = drop;
