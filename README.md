@@ -32,7 +32,11 @@ down.
 ![Four bars from a segue](docs/images/segue.png)
 
 **You can see what you are about to play.** Song, artist, tempo — and the
-tuning, if you keep your guitars in different ones.
+tuning, if you keep your guitars in different ones. When the next song needs a
+different one from the song you are playing, its tuning stops being small text
+and becomes a block you cannot miss: that is the one thing on the screen that
+asks you to put a guitar down and pick another one up before the next song
+starts.
 
 ![Playing a song](docs/images/playing.png)
 

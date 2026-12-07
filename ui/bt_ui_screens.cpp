@@ -170,6 +170,69 @@ void draw_tap_badge(ImDrawList *dl, const bt_ui_state &st, ImVec2 sz,
     text_at(dl, f, ts, ImVec2(x, at.y), COL_ACCENT_T, lbl);
 }
 
+/* Whether the next song needs a different guitar from the one in your hands.
+ *
+ * Compared without case, because this is free text somebody typed twice:
+ * "Eb" and "eb" are the same tuning and a badge saying otherwise would be
+ * crying wolf at exactly the thing it exists to flag. A next song with no
+ * tuning written down says nothing, so it gets no badge; a *current* song
+ * with none counts as different, because "we do not know what you are
+ * holding" is not the same as "it is already right".
+ */
+unsigned char lower_ascii(char c) {
+    const unsigned char u = (unsigned char)c;
+    return (u >= 'A' && u <= 'Z') ? (unsigned char)(u + 32) : u;
+}
+
+bool same_tuning(const char *a, const char *b) {
+    if (!a || !b) return a == b;
+    for (;; a++, b++) {
+        const unsigned char la = lower_ascii(*a), lb = lower_ascii(*b);
+        if (la != lb) return false;
+        if (!la) return true;
+    }
+}
+
+/* The next song's tuning, drawn one of two ways.
+ *
+ * The same tuning as the song playing is a reassurance and reads as small
+ * warm text, which is what it has always been. A different one is an
+ * instruction - put this guitar down and pick that one up - and it is the
+ * only thing on the screen that asks the band to do something with their
+ * hands before the next song starts. So it becomes a filled block, the same
+ * vocabulary the segue badge uses and for the same reason: under stage
+ * lights a block of colour reads from the back and a word does not.
+ *
+ * `max_x` is the first pixel it must not reach - whatever shares its line.
+ * A block is wider than the words in it, so on a narrow window, or behind a
+ * long title, it gives the padding up and stays words rather than growing
+ * into the thing beside it.
+ *
+ * Returns where it ends, so a caller can keep laying things out after it. */
+float draw_next_tuning(ImDrawList *dl, ImVec2 at, float size, float max_x,
+                       const char *now, const char *next) {
+    if (!next || !next[0]) return at.x;
+    ImFont *f = ImGui::GetFont();
+    char lbl[64];
+
+    std::snprintf(lbl, sizeof(lbl), "TUNING  %s", next);
+    const float w = text_w(f, size, lbl) + size * 1.1f;
+
+    if (same_tuning(now, next) || at.x + w > max_x) {
+        text_at(dl, f, size, at, COL_ACCENT_T, lbl);
+        return at.x + text_w(f, size, lbl);
+    }
+
+    /* Lifted by the padding it gains, so the text inside the block sits on
+     * the same baseline as the words beside it rather than below them. */
+    const float y = at.y - size * 0.28f;
+    dl->AddRectFilled(ImVec2(at.x, y), ImVec2(at.x + w, y + size * 1.6f),
+                      COL_ACCENT_T, size * 0.30f);
+    text_at(dl, f, size, ImVec2(at.x + size * 0.55f, at.y),
+            IM_COL32(26, 18, 8, 255), lbl);
+    return at.x + w;
+}
+
 /* ------------------------------------------------------------- stopped */
 
 /* The fullscreen corner.
@@ -468,8 +531,8 @@ void draw_playing(ImDrawList *dl, const bt_ui_state &st, ImVec2 sz) {
     const char *now_txt          = nullptr;
     const float bar_sz           = sz.y * 0.145f;
     const float bar_lbl_sz       = sz.y * 0.032f;
-    const float now_sz           = sz.y * 0.060f;
-    const float next_sz          = sz.y * 0.042f;
+    const float now_sz           = sz.y * 0.070f;
+    const float next_sz          = sz.y * 0.050f;
     float right_w = 0.0f;
 
     if (!counting && !st.armed) {
@@ -603,12 +666,12 @@ void draw_playing(ImDrawList *dl, const bt_ui_state &st, ImVec2 sz) {
      * and a word repeated on screen all night is clutter. */
     if (now_txt) {
         text_at(dl, f, now_sz,
-                ImVec2(sz.x - pad - text_w(f, now_sz, now_txt), sz.y * 0.206f),
+                ImVec2(sz.x - pad - text_w(f, now_sz, now_txt), sz.y * 0.204f),
                 COL_ACCENT, now_txt);
         if (next_txt[0])
             text_at(dl, f, next_sz,
                     ImVec2(sz.x - pad - text_w(f, next_sz, next_txt),
-                           sz.y * 0.278f),
+                           sz.y * 0.284f),
                     COL_DIM, next_txt);
     }
 
@@ -621,7 +684,7 @@ void draw_playing(ImDrawList *dl, const bt_ui_state &st, ImVec2 sz) {
      * the song has no cues to list. */
     if (!st.armed)
         draw_tap_badge(dl, st, sz,
-                       ImVec2(sz.x - pad, sz.y * (st.cue_any ? 0.330f : 0.215f)),
+                       ImVec2(sz.x - pad, sz.y * (st.cue_any ? 0.340f : 0.215f)),
                        true);
 
     /* ---- stopped, holding here -----------------------------------------
@@ -643,11 +706,13 @@ void draw_playing(ImDrawList *dl, const bt_ui_state &st, ImVec2 sz) {
                 text_at(dl, f, sz.y * 0.055f, ImVec2(ax, ay), COL_DIM, q->artist);
                 ax += text_w(f, sz.y * 0.055f, q->artist) + pad * 0.8f;
             }
-            if (q->tuning[0]) {
-                char tl[48];
-                std::snprintf(tl, sizeof(tl), "TUNING  %s", q->tuning);
-                text_at(dl, f, sz.y * 0.055f, ImVec2(ax, ay), COL_ACCENT_T, tl);
-            }
+            /* The same badge as the footer's, and this is the moment it is
+             * really for: stopped between songs, one key from starting, with
+             * time to pick up the other guitar. Compared against the song
+             * that just played rather than the one before whatever is queued,
+             * because what matters is the instrument in somebody's hands. */
+            draw_next_tuning(dl, ImVec2(ax, ay), sz.y * 0.055f, sz.x - pad,
+                             s ? s->tuning : nullptr, q->tuning);
             char bl[32];
             std::snprintf(bl, sizeof(bl), "%.0f BPM",
                           q->tempo.nseg ? q->tempo.seg[0].bpm : 0.0);
@@ -767,6 +832,9 @@ void draw_playing(ImDrawList *dl, const bt_ui_state &st, ImVec2 sz) {
             text_at(dl, f, ns * 0.72f,
                     ImVec2(pad + text_w(f, ns, nx.title) + pad * 0.6f,
                            fy + foot_h * 0.50f), COL_DIM, nx.artist);
+        /* Where the right-hand end of this strip is spoken for, which the
+         * tuning below needs so the two cannot grow into each other. */
+        float segue_x = sz.x - pad;
         if (s && s->on_end == BT_ON_END_NEXT) {
             /* A filled badge rather than coloured text. At the back of a
              * stage, under lights, a block of colour reads and a word does
@@ -790,21 +858,27 @@ void draw_playing(ImDrawList *dl, const bt_ui_state &st, ImVec2 sz) {
                               COL_SEGUE, ss * 0.30f);
             text_at(dl, f, ss, ImVec2(px + ss * 0.55f, py2 + ss * 0.22f),
                     IM_COL32(26, 18, 8, 255), seg);
+            segue_x = px - pad * 0.5f;
         }
 
         /* The next song's tuning, which is the moment you would reach for a
          * different guitar - so it belongs here rather than only once the
-         * song has started. */
-        if (nx.tuning[0]) {
-            /* Beside the song it belongs to, and smaller. In the opposite
-             * corner it read as the tuning of what is playing now, which is
-             * the one thing it must never be mistaken for. */
+         * song has started.
+         *
+         * Beside the song it belongs to, and smaller. In the opposite corner
+         * it read as the tuning of what is playing now, which is the one
+         * thing it must never be mistaken for. It grows into a filled block
+         * when it differs from what is being played, because that is the
+         * case where it stops being information and becomes something to do
+         * - see draw_next_tuning. */
+        {
             float tx = pad + text_w(f, ns, nx.title) + pad * 0.6f;
             if (nx.artist[0]) tx += text_w(f, ns * 0.72f, nx.artist) + pad * 0.6f;
-            char lbl[48];
-            std::snprintf(lbl, sizeof(lbl), "TUNING %s", nx.tuning);
-            text_at(dl, f, ns * 0.60f, ImVec2(tx, fy + foot_h * 0.54f),
-                    COL_ACCENT_T, lbl);
+            /* The segue badge owns the right end of this line when there
+             * is one; segue_x is where it starts, or the margin when there
+             * is not. */
+            draw_next_tuning(dl, ImVec2(tx, fy + foot_h * 0.54f), ns * 0.60f,
+                             segue_x, s ? s->tuning : nullptr, nx.tuning);
         }
     } else {
         text_at(dl, f, foot_h * 0.42f, ImVec2(pad, fy + foot_h * 0.42f), COL_DIM,

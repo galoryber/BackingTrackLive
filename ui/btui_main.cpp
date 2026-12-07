@@ -51,12 +51,15 @@ const Demo kDemo[] = {
     { "1985",                 "Bowling for Soup",  156.0, false, "E0" },
     { "Mr. Brightside",       "The Killers",       148.0, false, "E1" },
     { "Sweet Child O' Mine",  "Guns N' Roses",     125.0, false, "E1" },
+    /* The drop-D song sits here on purpose: the screenshots are taken with
+     * the song above playing, and a set that never changes tuning would make
+     * a picture of the "pick up the other guitar" badge impossible to take. */
+    { "Come As You Are",      "Nirvana",           120.0, false, "D1" },
     { "Basket Case",          "Green Day",         180.0, true , "E1" },
     { "When I Come Around",   "Green Day",         154.0, false, "E1" },
     { "Africa",               "Toto",               93.0, false, "E0" },
     { "Mr. Jones",            "Counting Crows",    139.0, false, "E0" },
     { "Semi-Charmed Life",    "Third Eye Blind",   103.0, false, "E0" },
-    { "Come As You Are",      "Nirvana",           120.0, false, "D1" },
     { "Learn to Fly",         "Foo Fighters",      136.0, false, "E0" },
     { "The Middle",           "Jimmy Eat World",   162.0, false, "E0" },
     { "All the Small Things", "blink-182",         148.0, false, "E0" },
