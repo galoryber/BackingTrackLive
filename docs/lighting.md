@@ -52,6 +52,23 @@ with no count-in cue is still written as `/1`, so the lighting side's
 generator keeps reading it; the tag moves to `/2` only for a file that needs
 it. Both are read.
 
+**A cue is a look unless you tick `hit`.** A look is a state the stage is in;
+a hit is a moment - fog, a blinder, a strobe stab, a marker for the band. The
+box is the whole difference and it is not cosmetic:
+
+- A hit is **skipped by the seek restore**. Scrubbing back into a song puts
+  the most recent *look* up and nothing else, so a hit that was missed stays
+  missed. A hit marked as a look is sent again instead of the look that was
+  really running.
+- A hit is **never suppressed for repeating**. Two looks in a row on the same
+  note would toggle that look off, so the second is dropped; two hits on the
+  same note are two blasts of fog and both go out. A hit marked as a look
+  fires once and never again, which is silent and maddening to find.
+
+`end` is the song's own final look, the between-songs one. It is shown in that
+column and cannot be changed from here: it belongs to the show, and a misclick
+turning it into a hit would leave the stage wherever the song ended.
+
 **Cues are kept in bar order**, which is also the order the contract says the
 file is in. A cue added late sorts into place when you finish typing its bar -
 when you tab away or press Enter, not while you type, or the row would walk
@@ -109,8 +126,12 @@ bar - under the bar number, which is what you are watching anyway.
 
 ![Q armed, just after a press](images/tapped.png)
 
-Every tapped cue arrives on channel 16, note 85, labelled `Added by hotkey q`
-so it is obvious in the table which still need real values. **That note is a
+Every tapped cue arrives on channel 16, note 85, as a **hit**, labelled
+`Added by hotkey q` so it is obvious in the table which still need real
+values. A hit because a tap left in the file would otherwise be the most
+recent look at every bar after it, and scrubbing back into the song would send
+the placeholder in place of the look that was really running. Tick the box off
+when the cue gets its real note. **That note is a
 real one**: play the song again and each tapped bar fires it. It is the note
 this show maps to a hit that changes nothing, chosen so a tap left in by
 accident cannot take the stage somewhere it should not be - which the previous

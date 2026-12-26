@@ -111,8 +111,8 @@ owns the fixtures, the looks and the DMX, and this owns the timing.
 
 ![Lighting cues on a song](docs/images/editsong.png)
 
-A cue is three numbers and a note to self: the **bar**, the **channel** and the
-**MIDI note** your desk is listening for. This program has no idea what any of
+A cue is three numbers, a note to self and one checkbox: the **bar**, the
+**channel** and the **MIDI note** your desk is listening for. This program has no idea what any of
 them mean and no way to find out - that mapping lives in QLC+. Look the number
 up there once, type it in here, and it goes out at that bar for ever after.
 
@@ -122,6 +122,14 @@ corner, under the bar you are in, with the bar the next change is due on under
 that. "Bar 17, chorus, and it moves at 49" is one glance at one corner: worth
 having for the band, and the quickest way to see that a cue you placed lands
 where you thought it would.
+
+**Tick `hit` for a moment rather than a state** - fog, a blinder, a strobe
+stab. A look is where the stage *is*, so scrubbing back into a song puts the
+most recent one up again; a hit has passed and stays passed. It also means two
+of them in a row on the same note both fire, where a repeated look is dropped
+on purpose, because QLC+ buttons toggle and sending it twice would switch the
+look off. Get it wrong and the lights are not obviously broken - they are
+quietly one cue behind.
 
 **Bar 1 is the first downbeat, after the count-in.** By default the count-in
 sends nothing, so the between-songs look stays up while the band hears the

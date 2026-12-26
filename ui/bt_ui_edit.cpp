@@ -977,14 +977,15 @@ void draw_song_screen(bt_ui_edit &ed) {
             if (ed.ncues == 0) {
                 ImGui::TextDisabled("no cues - this song's lights do not "
                                     "change");
-            } else if (ImGui::BeginTable("cues", 5,
+            } else if (ImGui::BeginTable("cues", 6,
                        ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
                        ImGuiTableFlags_SizingStretchProp)) {
                 ImGui::TableSetupColumn("bar",        ImGuiTableColumnFlags_WidthFixed, 90);
                 ImGui::TableSetupColumn("channel",    ImGuiTableColumnFlags_WidthFixed, 90);
                 ImGui::TableSetupColumn("midi note",  ImGuiTableColumnFlags_WidthFixed, 100);
                 ImGui::TableSetupColumn("what it is", ImGuiTableColumnFlags_WidthStretch, 3);
-                ImGui::TableSetupColumn("",           ImGuiTableColumnFlags_WidthFixed, 70);
+                ImGui::TableSetupColumn("hit",        ImGuiTableColumnFlags_WidthFixed, 50);
+                ImGui::TableSetupColumn("",           ImGuiTableColumnFlags_WidthFixed, 40);
                 ImGui::TableHeadersRow();
 
                 for (int32_t i = 0; i < ed.ncues; i++) {
@@ -1044,29 +1045,48 @@ void draw_song_screen(bt_ui_edit &ed) {
                         ed.cue_sel = i;
                     }
 
-                    /* The cue's type used to be a dropdown on every row,
-                     * which is a column of "put it back" repeated down the
-                     * screen for a choice almost nobody makes: the generator
-                     * sets it, and a cue typed in here is a look in all but
-                     * the rare case. Shown rather than edited now, and only
-                     * when it is not a plain look - so a generated fog or
-                     * end cue still announces itself instead of looking like
-                     * everything else. The value is untouched either way and
-                     * is written back out as it came in. */
+                    /* This was a dropdown reading "put it back / skip it /
+                     * ends the song", then for a while a read-only badge, on
+                     * the grounds that the generator makes the choice. It
+                     * does for a generated show - but a band marking its own
+                     * fog and strobe cues has to be able to say so, and
+                     * getting it wrong is not cosmetic: a hit mislabelled as
+                     * a look is restored when you scrub back into the song,
+                     * and a second one on the same note is dropped by the
+                     * repeat rule and simply never fires.
+                     *
+                     * A checkbox rather than the dropdown because `look` and
+                     * `hit` is the choice anybody actually makes. An `end` is
+                     * the song's own final look and stays the generator's to
+                     * set: shown here, not editable, so a misclick cannot
+                     * turn the between-songs look into a blast of fog. */
                     ImGui::TableNextColumn();
-                    if (c.kind != BT_LIGHT_LOOK) {
-                        ImGui::TextColored(COL_AMBER, "%s",
-                            c.kind == BT_LIGHT_HIT ? "hit" : "end");
+                    if (c.kind == BT_LIGHT_END) {
+                        ImGui::TextColored(COL_AMBER, "end");
                         if (ImGui::IsItemHovered())
                             ImGui::SetTooltip(
-                                c.kind == BT_LIGHT_HIT
-                                ? "A moment - fog, a blinder. Sent every time\n"
-                                  "it is passed, and never set off late when\n"
-                                  "you scrub back past it."
-                                : "The song's last look, the between-songs\n"
-                                  "one. Not restored by scrubbing back in.");
-                        ImGui::SameLine();
+                                "The song's last look, the between-songs\n"
+                                "one. Not restored by scrubbing back in,\n"
+                                "and not changed from here.");
+                    } else {
+                        bool hit = (c.kind == BT_LIGHT_HIT);
+                        if (ImGui::Checkbox("##hit", &hit)) {
+                            c.kind = hit ? BT_LIGHT_HIT : BT_LIGHT_LOOK;
+                            ed.cues_dirty = true;
+                            ed.cue_sel = i;
+                        }
+                        if (ImGui::IsItemHovered())
+                            ImGui::SetTooltip(
+                                "A moment rather than a state - fog, a\n"
+                                "blinder, a marker for the band.\n\n"
+                                "Sent every time it is passed, including\n"
+                                "twice in a row on the same note, which a\n"
+                                "look is not. Never put back when you scrub\n"
+                                "back past it, and never the look the stage\n"
+                                "is restored to.");
                     }
+
+                    ImGui::TableNextColumn();
                     if (ImGui::SmallButton("x")) ed.want_remove_cue = i;
                     ImGui::PopID();
                 }

@@ -840,7 +840,13 @@ void tap_cue(App &a) {
     ev->bar  = bar;
     ev->ch   = 16;
     ev->note = 85;
-    ev->kind = BT_LIGHT_LOOK;
+    /* A hit, not a look. A tap left in the file would otherwise be the most
+     * recent look at every bar after it, so scrubbing back into that part of
+     * the song would send the placeholder instead of restoring the look that
+     * was really running. A hit is skipped by that restore entirely, which
+     * is the whole reason the kind exists. Tick it off in the cue table when
+     * the cue gets its real note. */
+    ev->kind = BT_LIGHT_HIT;
     std::snprintf(ev->label, sizeof(ev->label), "Added by hotkey q");
 
     bt_lightshow_sort_song(a.show, s.title, -1);

@@ -743,6 +743,58 @@ static void test_which_bar_a_frame_is_in(void) {
     BT_CHECK(bt_light_bar_at(&s, (bt_frame)-1000000 * sr, sr) >= BT_LIGHT_MIN_BAR);
 }
 
+/* A cue this program writes down can be a hit, and that has to survive the
+ * file and mean something once it is back.
+ *
+ * Q writes its scaffolding cues as hits for one reason: a tap left in would
+ * otherwise be the most recent *look* at every bar after it, so scrubbing
+ * back into the song would send the placeholder in place of the look that was
+ * really running. Marking it is only half the job - the mark has to reach the
+ * file the lighting side reads, and it has to be what the seek restore
+ * ignores. */
+static void test_a_cue_added_as_a_hit_stays_one(void) {
+    bt_lightshow *sh = NULL;
+    const char *empty = "{\"format\":\"random-riot-lighting/1\",\"songs\":[]}";
+    BT_CHECK(bt_lightshow_load_mem(empty, strlen(empty), &sh, NULL) == BT_OK);
+
+    bt_light_event *c = NULL;
+    BT_CHECK(bt_lightshow_add_cue(sh, "Corduroy", &c) == BT_OK);
+    /* A cue typed in with "+ cue" is a look. Only the hotkey, or the box in
+     * the table, makes one a hit. */
+    BT_CHECK(c->kind == BT_LIGHT_LOOK);
+    c->bar = 1; c->ch = 1; c->note = 3;
+
+    BT_CHECK(bt_lightshow_add_cue(sh, "Corduroy", &c) == BT_OK);
+    c->bar = 33; c->ch = 16; c->note = 85; c->kind = BT_LIGHT_HIT;
+
+    char *text = NULL; size_t len = 0;
+    BT_CHECK(bt_lightshow_to_json(sh, &text, &len) == BT_OK);
+    /* Spelled out in the file, because that is what the lighting side reads
+     * and what every decision about this cue downstream is made from. */
+    BT_CHECK(strstr(text, "\"note\": 85, \"type\": \"hit\"") != NULL);
+
+    bt_lightshow *back = NULL;
+    BT_CHECK(bt_lightshow_load_mem(text, len, &back, NULL) == BT_OK);
+    const bt_light_song *ls = bt_lightshow_find(back, "Corduroy");
+    BT_CHECK(ls != NULL);
+    BT_CHECK_EQI(ls->nev, 2);
+    BT_CHECK(ls->ev[0].kind == BT_LIGHT_LOOK);
+    BT_CHECK(ls->ev[1].kind == BT_LIGHT_HIT);
+    BT_CHECK_EQI(ls->ev[1].note, 85);
+
+    /* And the point of the exercise: landing past the tap restores the look
+     * from bar 1, not the placeholder at bar 33. Were it a look, this would
+     * answer 1. */
+    bt_song s = a_song();
+    const int32_t sr = 48000;
+    bt_light_event at40 = { 40, 1, 0, BT_LIGHT_LOOK, "" };
+    BT_CHECK_EQI(bt_light_look_at(ls, &s, bt_light_event_frame(&s, &at40, sr), sr), 0);
+
+    free(text);
+    bt_lightshow_free(back);
+    bt_lightshow_free(sh);
+}
+
 static void test_adding_and_removing_cues(void) {
     bt_lightshow *sh = NULL;
     const char *empty = "{\"format\":\"random-riot-lighting/1\",\"songs\":[]}";
@@ -811,6 +863,7 @@ int main(void) {
     BT_RUN(test_a_bad_row_costs_one_look);
     BT_RUN(test_which_bar_a_frame_is_in);
     BT_RUN(test_adding_and_removing_cues);
+    BT_RUN(test_a_cue_added_as_a_hit_stays_one);
     BT_RUN(test_copying_a_songs_cues);
     BT_RUN(test_sorting_cues_by_bar);
     BT_RUN(test_renaming_a_song);
