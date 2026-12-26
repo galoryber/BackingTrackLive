@@ -2167,12 +2167,13 @@ void draw_lighting_screen(bt_ui_edit &ed) {
     if (ed.tap_armed) {
         ImGui::TextColored(COL_AMBER,
             "armed - Q during a song writes a cue at the bar you are in, on "
-            "channel 16, note 37, labelled so you can find it. It sends "
+            "channel 16, note 85, labelled so you can find it. It sends "
             "nothing.");
         ImGui::TextColored(COL_WARN,
-            "those cues are real once saved: play the song again before "
-            "giving them their own notes and the first one will throw the "
-            "stage to the between-songs look.");
+            "those cues are real once saved: play the song again and each "
+            "one fires channel 16, note 85 at its bar. Check that note does "
+            "nothing on your desk, and give them their own notes before "
+            "anyone hears the song.");
     } else {
         ImGui::TextDisabled("play the song, press Q where each look should "
                             "change, then come back and give them notes. The "

@@ -109,12 +109,14 @@ bar - under the bar number, which is what you are watching anyway.
 
 ![Q armed, just after a press](images/tapped.png)
 
-Every tapped cue arrives on channel 16, note 37 - the between-songs note -
-labelled `Added by hotkey q` so it is obvious in the table which still need
-real values. **That note is a real one**: play the song again before giving
-them their own notes and the first tapped bar will throw the stage to the
-between-songs look. These are scaffolding, meant to be filled in before the
-song is played for anyone.
+Every tapped cue arrives on channel 16, note 85, labelled `Added by hotkey q`
+so it is obvious in the table which still need real values. **That note is a
+real one**: play the song again and each tapped bar fires it. It is the note
+this show maps to a hit that changes nothing, chosen so a tap left in by
+accident cannot take the stage somewhere it should not be - which the previous
+default, the between-songs note, very much could. Check that note 85 is inert
+on your own desk before trusting it. These are scaffolding either way, meant
+to be filled in before the song is played for anyone.
 
 Arming is **off every time the program starts** and is not stored anywhere.
 The two mistakes are not equal: forgetting to arm it costs a run-through at

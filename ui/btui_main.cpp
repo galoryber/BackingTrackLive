@@ -803,12 +803,19 @@ void lighting_tick(App &a) {
  * bar they meant, and rounding to nearest would put half the taps a bar
  * early.
  *
- * Channel 16, note 37 and a label saying where it came from: the between
- * songs note, which is a real note on the desk rather than a placeholder
- * that would fail silently. That does mean playing the song again before
- * giving these cues real notes will throw the stage to the between-songs
- * look at the first tapped bar. These exist to be edited, and the label says
- * so in the table.
+ * Channel 16, note 85 and a label saying where it came from. A real note on
+ * the desk rather than a placeholder that would fail silently - but one the
+ * show deliberately maps to a hit that changes nothing, so a tap left in by
+ * accident does not take the stage somewhere it should not be. It used to be
+ * note 37, the between-songs note, which was real in the same way and a long
+ * way from harmless: the first forgotten tap threw the stage to the
+ * between-songs look mid-song. These exist to be edited either way, and the
+ * label says so in the table.
+ *
+ * Which note is inert is a property of the show, not of this program, so the
+ * number is only right for the rig it was chosen for. The durable version of
+ * this is a named entry in the cue file's `specials`, read rather than
+ * compiled in - a contract change, and not one to make on one side.
  *
  * Nothing is sent here. The new cue's frame is at or before the playhead, so
  * cue_last is pushed past it to keep the next tick from firing the thing
@@ -832,7 +839,7 @@ void tap_cue(App &a) {
 
     ev->bar  = bar;
     ev->ch   = 16;
-    ev->note = 37;
+    ev->note = 85;
     ev->kind = BT_LIGHT_LOOK;
     std::snprintf(ev->label, sizeof(ev->label), "Added by hotkey q");
 
